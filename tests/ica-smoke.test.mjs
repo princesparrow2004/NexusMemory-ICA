@@ -22,10 +22,11 @@ test('ICA keeps the original independent settings namespace and core controls', 
   ]) assert.ok(js.includes(token), `missing ICA core token: ${token}`);
   for (const token of [
     'nm-ica-section', 'nm-ica-btn-scan-png', 'nm-ica-btn-pick-png',
-    'nm-ica-btn-import-zip', 'nm-ica-btn-sync-chars', 'nm-ica-btn-reprocess',
-    'nm-ica-char-aliases', 'nm-ica-char-mode', 'nm-ica-char-action',
-    'nm-ica-char-vkw'
+    'nm-ica-btn-import-zip', 'nm-ica-btn-sync-chars', 'nm-ica-btn-reprocess'
   ]) assert.ok(html.includes(token), `missing settings control: ${token}`);
+  for (const token of [
+    'nm-ica-char-aliases', 'nm-ica-char-mode', 'nm-ica-char-action', 'nm-ica-char-vkw'
+  ]) assert.ok(js.includes(token), `missing dynamically rendered character control: ${token}`);
 });
 
 test('ICA-only Scenario Importer manifests are read with safe path checks', () => {
