@@ -330,7 +330,23 @@ function findAvatarMatchesInText(text, compiledMatchers) {
     return accepted.sort((a, b) => a.start - b.start);
 }
 
-function getCharacterMoodStateText() { return ''; }
+function getCharacterMoodStateText(charName) {
+    // Optional compatibility only: if Nexus Memory metadata is present, its state text can
+    // enrich automatic portrait switching. ICA does not require or create that metadata.
+    try {
+        const metadata = getActiveContext().chatMetadata || chat_metadata || {};
+        const states = metadata?.nexusMemory?.tiers?.states;
+        if (!Array.isArray(states) || !charName) return '';
+        const target = String(charName).trim().toLowerCase();
+        return states
+            .filter(st => {
+                const character = String(st?.character || '').trim().toLowerCase();
+                return character && (character === target || target.startsWith(character + ' ') || character.startsWith(target + ' '));
+            })
+            .map(st => [st.mood, st.status, st.relationships, st.content].filter(Boolean).join(' '))
+            .join(' ');
+    } catch { return ''; }
+}
 
 function resolveAvatarForMatch(charEntry, matchContext = {}, icaSettings = {}) {
     const defaultUrl = charEntry?.defaultAvatar?.url || '';
@@ -1088,7 +1104,13 @@ function getIcaSceneContext() {
             sceneCharNames.add(entry.name);
         }
     }
-    // Standalone ICA intentionally derives scene presence only from SillyTavern chat context.
+    // Optional metadata enrichment preserves the original scene-presence integration when
+    // Nexus Memory is installed, but standalone ICA works without it.
+    try {
+        const metadata = getActiveContext().chatMetadata || chat_metadata || {};
+        const presence = metadata?.nexusMemory?.scenePresence;
+        if (isPlainObj(presence)) for (const name of Object.keys(presence)) sceneCharNames.add(name);
+    } catch { /* optional compatibility */ }
     return { activeCharNames, sceneCharNames, combinedRecent };
 }
 
