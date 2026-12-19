@@ -10,7 +10,7 @@ function extractFunction(source, name) {
   assert.ok(startMatch, `function not found in production source: ${name}`);
   const start = startMatch.index;
   const rest = source.slice(start + startMatch[0].length);
-  const nextMatch = /^(?:async\\s+)?function\\s+[A-Za-z_$][\\w$]*\\s*\\(/m.exec(rest);
+  const nextMatch = /^(?:async\s+)?function\s+[A-Za-z_$][\w$]*\s*\(/m.exec(rest);
   return source.slice(start, nextMatch ? start + startMatch[0].length + nextMatch.index : source.length);
 }
 
@@ -19,7 +19,7 @@ function loadIcaFunctions(names, prelude = '') {
     prelude,
     ...names.map(name => extractFunction(js, name)),
     'globalThis.__api = {' + names.join(',') + '};'
-  ].join('\\n');
+  ].join('\n');
   const context = vm.createContext({});
   vm.runInContext(source, context);
   return context.__api;
