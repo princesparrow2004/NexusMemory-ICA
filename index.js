@@ -983,7 +983,7 @@ async function importZipAssetPack(file) {
             let manifest;
             try { manifest = JSON.parse(new TextDecoder('utf-8').decode(icaManifestEntry.data)); }
             catch { throw new Error('ICA package contains an invalid ica/manifest.json.'); }
-            if (!manifest || !Array.isArray(manifest.assets)) throw new Error('ICA manifest has no valid assets list.');
+            if (!manifest || manifest.format !== 'nexus-memory-ica-package' || manifest.kind !== 'inline-character-assets' || !Number.isFinite(Number(manifest.formatVersion)) || Number(manifest.formatVersion) < 1 || !Array.isArray(manifest.assets)) throw new Error('ICA manifest has an unsupported format or no valid assets list.');
             parsedAll = manifest.assets.map(asset => {
                 const path = String(asset?.path || '').replace(/\\/g, '/');
                 const safe = path && !path.startsWith('/') && !/^[a-z]+:/i.test(path)
