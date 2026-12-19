@@ -70,7 +70,7 @@ test('character trigger generation supports full names, first names, and custom 
   const triggers = triggerApi({ name: 'Seraphine Rothwell', aliases: 'The Prefect, Sera' });
   assert.deepEqual(
     Array.from(triggers, item => item.text),
-    ['Seraphine Rothwell', 'Seraphine', 'The Prefect', 'Sera']
+    ['Seraphine', 'Seraphine Rothwell', 'The Prefect', 'Sera']
   );
 });
 
