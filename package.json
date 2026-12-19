@@ -1,0 +1,9 @@
+{
+  "name": "nexusmemory-ica",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --check index.js && node --test tests/*.test.mjs"
+  }
+}
