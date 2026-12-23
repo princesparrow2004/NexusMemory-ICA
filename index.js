@@ -63,7 +63,7 @@ const ICA_SUPPORTED_IMAGE_EXTS = new Set(['webp', 'png', 'jpg', 'jpeg']);
 const ICA_VARIANT_TAGS = ['intimacy', 'intimate', 'alt', 'nsfw', 'affection', 'romance', 'romantic', 'blush', 'lewd', 'spicy'];
 const ICA_MAX_INLINE_DATA_URL_LEN = 65536;
 const ICA_MIN_AVATAR_SIZE = 18;
-const ICA_MAX_AVATAR_SIZE = 36;
+const ICA_MAX_AVATAR_SIZE = 64;
 const ICA_DEFAULT_AVATAR_SIZE = 36;
 
 const ICA_DEFAULT_SETTINGS = {
@@ -1171,7 +1171,7 @@ function decorateMessageElement(mesEl, compiledMatchers = null, icaSettings = nu
     if (!textNodes.length) { if (mesText.dataset) mesText.dataset.nmIcaSig = expectedSig; return false; }
 
     const firstOnly = settings.displayFrequency === 'first', seenChars = new Set();
-    const avatarSize = Math.min(36, Math.max(18, Number(settings.avatarSize) || 22));
+    const avatarSize = clampIcaAvatarSize(settings.avatarSize);
     const shapeCls = settings.badgeShape === 'rounded' ? 'nm-ica-shape-rounded' : 'nm-ica-shape-circle';
     const matchContext = { messageTextLower: rawText.toLowerCase(), surroundingTextLower: ctxScene.combinedRecent || '' };
     let changed = false;
