@@ -19,11 +19,23 @@ test('ICA rendering and full-chat reprocessing respect the chat lock', () => {
     assert.match(source, /const onChatChanged = \(\) => \{[\s\S]*?clearAllIcaDecorations\(\);[\s\S]*?isIcaAllowedInActiveChat\(s\)/);
 });
 
-test('ICA settings provide lock, unlock, and per-chat reset controls without deleting shared portraits', () => {
+test('per-chat reset deletes only the active chat metadata and its lock, preserving shared profiles and portraits', () => {
     for (const id of ['nm-ica-btn-lock-chat', 'nm-ica-btn-unlock-chat', 'nm-ica-btn-reset-chat']) {
         assert.ok(settings.includes(id), `missing UI control: ${id}`);
         assert.ok(source.includes(id), `missing click handler: ${id}`);
     }
-    assert.match(source, /Saved character profiles and portraits were preserved/);
-    assert.match(source, /settings\.chatLockId = ''/);
+    assert.match(source, /function resetIcaForCurrentChat\(\)[\s\S]*?delete metadata\.nexusMemoryICA/);
+    assert.match(source, /if \(settings\.chatLockId === chatId\)[\s\S]*?settings\.chatLockId = ''/);
+    assert.match(source, /Shared character profiles and portraits remain available to other chats/);
+    assert.match(settings, /Shared character profiles and portraits are preserved/);
+    assert.match(source, /if \(!chatId\)[\s\S]*?Cannot reset ICA for this chat/);
+});
+
+test('full ICA reset is separate, confirmation-gated, and removes the global settings backup', () => {
+    assert.ok(settings.includes('nm-ica-btn-reset-all'));
+    assert.ok(source.includes("t.closest?.('#nm-ica-btn-reset-all')"));
+    assert.match(source, /function resetAllIcaData\(\)[\s\S]*?confirm\(/);
+    assert.match(source, /delete extSettings\[ICA_MODULE_NAME\]/);
+    assert.match(source, /localStorage\.removeItem\(ICA_LS_BACKUP_KEY\)/);
+    assert.match(source, /uploaded portraits, alternate avatars, and ICA settings were deleted/);
 });
