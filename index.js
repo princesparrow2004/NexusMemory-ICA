@@ -47,6 +47,65 @@ function saveActiveSettings() { const ctx = getActiveContext(); if (typeof ctx.s
 function getEventSource() { const ctx = getActiveContext(); return ctx.eventSource || eventSource; }
 function getEventTypes() { const ctx = getActiveContext(); return ctx.eventTypes || event_types; }
 function getActiveGroup(ctx = getActiveContext()) { return ctx?.groupId && Array.isArray(ctx.groups) ? ctx.groups.find(group => group.id === ctx.groupId) || null : null; }
+function getActiveIcaChatLockKey() {
+    const ctx = getActiveContext();
+    const chatId = String(ctx.chatId || '').trim();
+    if (!chatId) return '';
+    const groupId = String(ctx.groupId || '').trim();
+    return groupId ? `group:${groupId}:chat:${chatId}` : `chat:${chatId}`;
+}
+function isIcaAllowedInActiveChat(settings = getInlineAvatarSettings()) {
+    const lockedChatId = String(settings?.chatLockId || '').trim();
+    if (!lockedChatId) return true;
+    const activeChatId = getActiveIcaChatLockKey();
+    return Boolean(activeChatId && activeChatId === lockedChatId);
+}
+function lockIcaToCurrentChat() {
+    const chatId = getActiveIcaChatLockKey();
+    if (!chatId) { setIcaStatus('Cannot lock ICA: SillyTavern has not identified an active chat yet.', true); return false; }
+    const settings = getInlineAvatarSettings();
+    settings.chatLockId = chatId;
+    persistInlineAvatarSettings(false);
+    invalidateIcaMatcherCache();
+    clearAllIcaDecorations();
+    if (settings.enabled) scheduleIcaReprocess({ force: true });
+    syncIcaChatLockUI();
+    setIcaStatus('ICA is now locked to this chat. Other chats will not receive ICA avatars.', false);
+    return true;
+}
+function unlockIcaChatLock() {
+    const settings = getInlineAvatarSettings();
+    settings.chatLockId = '';
+    persistInlineAvatarSettings(false);
+    invalidateIcaMatcherCache();
+    syncIcaChatLockUI();
+    if (settings.enabled) scheduleIcaReprocess({ force: true });
+    setIcaStatus('ICA chat lock removed. Global character profiles are available in all chats.', false);
+}
+function resetIcaForCurrentChat() {
+    const chatId = getActiveIcaChatLockKey();
+    clearPendingIcaAsync();
+    clearAllIcaDecorations();
+    invalidateIcaMatcherCache();
+    const settings = getInlineAvatarSettings();
+    if (chatId && settings.chatLockId === chatId) {
+        settings.chatLockId = '';
+        persistInlineAvatarSettings(false);
+    }
+    syncIcaChatLockUI();
+    setIcaStatus('Reset ICA for this chat: removed its decorations and cleared its chat lock. Saved character profiles and portraits were preserved.', false);
+}
+function syncIcaChatLockUI() {
+    if (typeof document === 'undefined') return;
+    const status = document.getElementById('nm-ica-chat-lock-status');
+    if (!status) return;
+    const settings = getInlineAvatarSettings();
+    const activeChatId = getActiveIcaChatLockKey();
+    const lockedChatId = String(settings.chatLockId || '').trim();
+    if (!lockedChatId) status.textContent = 'Not locked — ICA can run in every chat.';
+    else if (activeChatId && activeChatId === lockedChatId) status.textContent = 'Locked to this chat — ICA is hidden in every other chat.';
+    else status.textContent = 'Locked to a different chat — ICA is disabled in this chat.';
+}
 function getStHeaders(extra = {}) {
     try { const fn = getActiveContext().getRequestHeaders; if (typeof fn === 'function') return { ...fn(), ...extra }; } catch {}
     return { 'Content-Type': 'application/json', ...extra };
@@ -77,6 +136,7 @@ const ICA_DEFAULT_SETTINGS = {
     intimacyKeywords: 'kiss, embrace, blush, intimate, intimacy, caress, whisper, heartbeat, love, affection, tender, cuddle, hold hands, romantic, seduce, moan, breathlessly',
     characters: {},
     uploadedAssets: {},
+    chatLockId: '',
 };
 
 const icaRuntime = {
@@ -1127,7 +1187,7 @@ function decorateMessageElement(mesEl, compiledMatchers = null, icaSettings = nu
     const settings = icaSettings || getInlineAvatarSettings();
     const mesText = mesEl.querySelector('.mes_text');
     if (!mesText) return false;
-    if (!settings.enabled || mesEl.getAttribute('is_system') === 'true') { unwrapIcaDecorations(mesText); return false; }
+    if (!settings.enabled || !isIcaAllowedInActiveChat(settings) || mesEl.getAttribute('is_system') === 'true') { unwrapIcaDecorations(mesText); return false; }
 
     const rawIsUser = mesEl.getAttribute('is_user');
     const mesIdxAttr = mesEl.getAttribute('mesid');
@@ -1272,7 +1332,7 @@ function reprocessAllRenderedMessages({ force = false } = {}) {
 }
 function runIcaReprocess({ force = false } = {}) {
     const settings = getInlineAvatarSettings();
-    if (!settings.enabled) { clearAllIcaDecorations(); return 0; }
+    if (!settings.enabled || !isIcaAllowedInActiveChat(settings)) { clearAllIcaDecorations(); return 0; }
     const sceneCtx = getIcaSceneContextCached(), compiled = getCompiledAvatarMatchersCached(settings, sceneCtx);
     let count = 0;
     document.querySelectorAll('#chat .mes').forEach(mesEl => { if (decorateMessageElement(mesEl, compiled, settings, sceneCtx, force)) count++; });
@@ -1313,7 +1373,7 @@ function registerInlineAvatarEvents() {
     if (!evSource || !evTypes) return;
     const processRendered = (arg, expectedIsUser, force = false) => {
         const s = getInlineAvatarSettings();
-        if (!s.enabled) return;
+        if (!s.enabled || !isIcaAllowedInActiveChat(s)) return;
         const scope = s.messageScope || 'both';
         if (!force && ((scope === 'ai' && expectedIsUser) || (scope === 'user' && !expectedIsUser))) return;
         const mesEl = findMessageElementByEventArg(arg);
@@ -1335,7 +1395,8 @@ function registerInlineAvatarEvents() {
         invalidateIcaMatcherCache();
         clearAllIcaDecorations();
         const s = getInlineAvatarSettings();
-        if (!s.enabled) return;
+        syncIcaChatLockUI();
+        if (!s.enabled || !isIcaAllowedInActiveChat(s)) return;
         syncCharactersFromCurrentChat();
         renderInlineAvatarManagerUI();
         scheduleIcaTimer(() => { if (getInlineAvatarSettings().enabled) scheduleIcaReprocess({ force: true }); }, 100);
@@ -1377,8 +1438,10 @@ function enableInlineAvatars() {
     applyIcaAvatarSizeToDom(getInlineAvatarSettings().avatarSize);
     invalidateIcaMatcherCache();
     registerInlineAvatarEvents();
-    syncCharactersFromCurrentChat();
+    syncIcaChatLockUI();
     renderInlineAvatarManagerUI();
+    if (!isIcaAllowedInActiveChat(getInlineAvatarSettings())) { clearAllIcaDecorations(); return; }
+    syncCharactersFromCurrentChat();
     runIcaReprocess({ force: true });
 }
 function disableInlineAvatars() {
@@ -1443,6 +1506,7 @@ function syncInlineAvatarSettingsToUI() {
         if (el.type === 'checkbox') el.checked = Boolean(val);
         else el.value = val ?? '';
     }
+    syncIcaChatLockUI();
 }
 
 function bindInlineAvatarUIEvents() {
@@ -1509,6 +1573,9 @@ function bindInlineAvatarUIEvents() {
         if (!t) return;
         try {
             if (t.closest?.('#nm-ica-clear-status')) { clearIcaStatus(); return; }
+            if (t.closest?.('#nm-ica-btn-lock-chat')) { lockIcaToCurrentChat(); return; }
+            if (t.closest?.('#nm-ica-btn-unlock-chat')) { unlockIcaChatLock(); return; }
+            if (t.closest?.('#nm-ica-btn-reset-chat')) { resetIcaForCurrentChat(); return; }
             if (t.closest?.('#nm-ica-btn-scan-png')) { await scanActivePngCard({ auto: false }); return; }
             if (t.closest?.('#nm-ica-btn-pick-png')) { document.getElementById('nm-ica-png-file')?.click(); return; }
             if (t.closest?.('#nm-ica-btn-import-zip')) { document.getElementById('nm-ica-zip-file')?.click(); return; }
