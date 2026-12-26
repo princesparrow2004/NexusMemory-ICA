@@ -18,6 +18,15 @@
                         <label class="nm-toggle-item"><input type="checkbox" data-nm-ica-setting="autoScanPngCard"><span>Auto-Scan PNG Card on Chat Load</span></label>
                     </div>
 
+                    <div class="nm-subhead">Chat Isolation</div>
+                    <div id="nm-ica-chat-lock-status" class="nm-hint">Not locked — ICA can run in every chat.</div>
+                    <div class="nm-action-grid">
+                        <button type="button" id="nm-ica-btn-lock-chat" class="menu_button">Lock ICA to This Chat</button>
+                        <button type="button" id="nm-ica-btn-unlock-chat" class="menu_button">Unlock Chat Lock</button>
+                        <button type="button" id="nm-ica-btn-reset-chat" class="menu_button">Reset ICA for This Chat</button>
+                    </div>
+                    <div class="nm-hint">When locked, ICA only decorates messages in the selected chat. Reset removes this chat's ICA decorations and lock without deleting saved character profiles or portraits.</div>
+
                     <div class="nm-grid-3">
                         <label class="nm-field"><span>Display Frequency</span>
                             <select class="text_pole" data-nm-ica-setting="displayFrequency">
