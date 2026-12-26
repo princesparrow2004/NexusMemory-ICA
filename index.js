@@ -82,18 +82,76 @@ function unlockIcaChatLock() {
     if (settings.enabled) scheduleIcaReprocess({ force: true });
     setIcaStatus('ICA chat lock removed. Global character profiles are available in all chats.', false);
 }
+function getActiveIcaChatMetadata() {
+    const ctx = getActiveContext();
+    if (isPlainObj(ctx.chatMetadata)) return ctx.chatMetadata;
+    if (typeof chat_metadata !== 'undefined' && isPlainObj(chat_metadata)) return chat_metadata;
+    return null;
+}
+function persistActiveIcaChatMetadata() {
+    const ctx = getActiveContext();
+    try {
+        if (typeof ctx.saveMetadata === 'function') ctx.saveMetadata();
+        else if (typeof saveMetadata === 'function') saveMetadata();
+    } catch (err) { debugLog('ICA chat metadata save failed:', err?.message); }
+}
+function revokeIcaObjectUrls() {
+    if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+        for (const url of icaRuntime.objectUrls) {
+            try { URL.revokeObjectURL(url); } catch { /* ignore stale URLs */ }
+        }
+    }
+    icaRuntime.objectUrls.clear();
+}
 function resetIcaForCurrentChat() {
     const chatId = getActiveIcaChatLockKey();
+    if (!chatId) {
+        setIcaStatus('Cannot reset ICA for this chat: SillyTavern has not identified an active chat.', true);
+        return false;
+    }
     clearPendingIcaAsync();
     clearAllIcaDecorations();
     invalidateIcaMatcherCache();
+
+    // Chat-owned ICA state is stored in chat metadata, never in the shared
+    // extension settings or the global portrait asset store.
+    const metadata = getActiveIcaChatMetadata();
+    if (metadata) {
+        delete metadata.nexusMemoryICA;
+        persistActiveIcaChatMetadata();
+    }
+
     const settings = getInlineAvatarSettings();
-    if (chatId && settings.chatLockId === chatId) {
+    if (settings.chatLockId === chatId) {
         settings.chatLockId = '';
         persistInlineAvatarSettings(false);
     }
     syncIcaChatLockUI();
-    setIcaStatus('Reset ICA for this chat: removed its decorations and cleared its chat lock. Saved character profiles and portraits were preserved.', false);
+    setIcaStatus('Reset ICA for this chat: deleted its saved chat-specific ICA data, cleared its decorations and removed its chat lock. Shared character profiles and portraits remain available to other chats.', false);
+    return true;
+}
+function resetAllIcaData() {
+    const confirmed = typeof confirm === 'function'
+        ? confirm('Reset ALL ICA data? This permanently deletes every character profile, alias, uploaded portrait, alternate avatar, and ICA setting for all chats.')
+        : false;
+    if (!confirmed) return false;
+
+    clearPendingIcaAsync();
+    clearAllIcaDecorations();
+    revokeIcaObjectUrls();
+    invalidateIcaMatcherCache();
+
+    const extSettings = getActiveExtensionSettings();
+    delete extSettings[ICA_MODULE_NAME];
+    try { localStorage.removeItem(ICA_LS_BACKUP_KEY); } catch (err) { debugLog('ICA localStorage backup removal failed:', err?.message); }
+
+    const defaults = deepMerge({}, ICA_DEFAULT_SETTINGS);
+    extSettings[ICA_MODULE_NAME] = defaults;
+    saveActiveSettings();
+    syncIcaChatLockUI();
+    renderInlineAvatarManagerUI();
+    setIcaStatus('All ICA data was reset. Character profiles, aliases, uploaded portraits, alternate avatars, and ICA settings were deleted.', false);
+    return true;
 }
 function syncIcaChatLockUI() {
     if (typeof document === 'undefined') return;
@@ -1576,6 +1634,7 @@ function bindInlineAvatarUIEvents() {
             if (t.closest?.('#nm-ica-btn-lock-chat')) { lockIcaToCurrentChat(); return; }
             if (t.closest?.('#nm-ica-btn-unlock-chat')) { unlockIcaChatLock(); return; }
             if (t.closest?.('#nm-ica-btn-reset-chat')) { resetIcaForCurrentChat(); return; }
+            if (t.closest?.('#nm-ica-btn-reset-all')) { resetAllIcaData(); return; }
             if (t.closest?.('#nm-ica-btn-scan-png')) { await scanActivePngCard({ auto: false }); return; }
             if (t.closest?.('#nm-ica-btn-pick-png')) { document.getElementById('nm-ica-png-file')?.click(); return; }
             if (t.closest?.('#nm-ica-btn-import-zip')) { document.getElementById('nm-ica-zip-file')?.click(); return; }
